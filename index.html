@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>視覺皮層 Gabor 濾波器 Visual Cortex Gabor Filters</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--panel2:#1c2330;--ink:#e6edf3;--mut:#9fb0c3;--acc:#bc8cff;--acc2:#58a6ff;--line:#30363d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;line-height:1.55}
+header{padding:20px 16px 6px;max-width:1180px;margin:auto}
+h1{font-size:clamp(22px,4.5vw,34px);margin:0 0 4px}h1 .en{color:var(--acc);font-size:.6em;display:block;letter-spacing:.04em}
+.sub{color:var(--mut);margin:4px 0 10px;max-width:78ch}
+.banner{background:#211631;border:1px solid #5b3a8a;color:#e2ccff;border-radius:10px;padding:9px 13px;font-size:14px;max-width:1180px;margin:8px auto}
+main{max-width:1180px;margin:auto;padding:8px 12px 30px;display:grid;gap:14px}
+.grid{display:grid;gap:14px;grid-template-columns:1fr}
+@media(min-width:900px){.grid{grid-template-columns:.9fr 1.1fr}.grid2{grid-template-columns:1fr 1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 4px}.card p{color:var(--mut);font-size:14px;margin:4px 0 10px}
+canvas{width:100%;height:auto;display:block;background:#0a0e14;border:1px solid var(--line);border-radius:10px}
+#stim{touch-action:none;cursor:crosshair;image-rendering:pixelated}
+.bank{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.bank figure{margin:0;cursor:pointer}
+.bank canvas{border-radius:6px}
+.bank figcaption{font-size:10.5px;color:var(--mut);text-align:center;font-variant-numeric:tabular-nums}
+.bank figure.sel canvas{outline:2px solid var(--acc)}
+.rowlabel{font-size:12px;color:var(--mut);margin:8px 0 4px}
+.controls{display:grid;gap:9px}
+.ctl{display:grid;grid-template-columns:132px 1fr 58px;align-items:center;gap:9px;font-size:14px}
+.ctl output{text-align:right;font-variant-numeric:tabular-nums;color:var(--acc)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 13px;font-size:14px;cursor:pointer}
+button:hover{border-color:var(--acc)}button.on{background:var(--acc);color:#1c0f33;border-color:var(--acc);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:9px;margin-top:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.stat .k{font-size:12px;color:var(--mut)}.stat .v{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.eq{background:#0a0e14;border:1px solid var(--line);border-radius:10px;padding:10px 13px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;overflow-x:auto;white-space:nowrap}
+footer{max-width:1180px;margin:auto;padding:0 16px 34px;color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+<h1>視覺皮層 Gabor 濾波器<span class="en">VISUAL CORTEX GABOR FILTERS — ORIENTATION &amp; SPATIAL-FREQUENCY TUNING</span></h1>
+<p class="sub">初級視覺皮層（V1）的簡單細胞像一組方向與空間頻率各異的 Gabor 濾波器：只對特定角度、特定粗細的條紋強烈反應。在左邊畫任何刺激（或選光柵、邊緣、圓環），右邊 24 個濾波器（8 方向 × 3 空間頻率）即時做二維卷積，顯示每個「細胞群」的反應地圖與調諧曲線。</p>
+</header>
+<div class="banner" role="note">👁️ 教學模型（示意）：Gabor 濾波器是 V1 簡單細胞感受野的經典近似模型，參數為示範值；真實神經元還受對比正規化、周邊抑制與回饋調控。本頁僅供非營利教育用途，非醫療建議。</div>
+<main>
+<section class="grid">
+<div class="card">
+<h2>刺激 Stimulus（可直接塗畫）</h2>
+<p>64×64 灰階刺激。用手指／滑鼠塗畫，濾波器組會即時重新卷積；或選下方範例刺激。</p>
+<canvas id="stim" width="448" height="448" aria-label="可塗畫的視覺刺激"></canvas>
+<div class="btns" id="stimBtns">
+<button data-stim="grating" class="on">光柵 Grating</button>
+<button data-stim="plaid">格紋 Plaid</button>
+<button data-stim="bar">亮棒 Bar</button>
+<button data-stim="edge">邊緣 Edge</button>
+<button data-stim="ring">圓環 Ring</button>
+<button data-stim="cross">十字 Cross</button>
+<button data-stim="noise">噪聲 Noise</button>
+<button data-stim="blank">空白</button>
+</div>
+<div class="controls" id="sliders"></div>
+<div class="btns">
+<button id="btnErase">🧽 橡皮擦：關</button>
+<button id="btnInvert">◐ 黑白反轉</button>
+<button id="btnMode">顯示：複雜細胞能量 |R|²</button>
+</div>
+<div class="stats">
+<div class="stat"><div class="k">群體解碼方向</div><div class="v" id="stDecode">–</div></div>
+<div class="stat"><div class="k">最強濾波器</div><div class="v" id="stBest">–</div></div>
+<div class="stat"><div class="k">方向選擇性指數</div><div class="v" id="stOSI">–</div></div>
+</div>
+</div>
+<div class="card">
+<h2>濾波器組反應 Response bank（8 方向 × 3 空間頻率）</h2>
+<p>每張小圖是一個 Gabor 濾波器與刺激卷積後的能量地圖（點選放大）。方向 θ 指條紋方向；λ 是波長（像素），λ 越小＝空間頻率越高（條紋越細）。卷積以 FFT 依卷積定理計算，與空間域直接卷積等價。</p>
+<div id="bankBox"></div>
+<div class="rowlabel">所選濾波器反應地圖（放大）與其空間域核 kernel</div>
+<div class="grid grid2" style="gap:10px">
+<canvas id="selMap" width="420" height="420" aria-label="所選濾波器反應地圖"></canvas>
+<canvas id="kernelMap" width="420" height="420" aria-label="所選 Gabor 核"></canvas>
+</div>
+<div class="legend" id="selNote" style="font-size:13px;color:var(--mut);margin-top:7px"></div>
+</div>
+</section>
+<section class="grid grid2">
+<div class="card">
+<h2>方向調諧曲線 Orientation tuning</h2>
+<p>在最佳空間頻率下，各方向濾波器的平均能量。光柵刺激應產生單一峰值；格紋（兩組光柵疊加）應出現雙峰。</p>
+<canvas id="oriCurve" width="620" height="320" aria-label="方向調諧曲線"></canvas>
+</div>
+<div class="card">
+<h2>空間頻率調諧 Spatial-frequency tuning</h2>
+<p>在最佳方向下，各波長 λ 的平均能量。把光柵 λ 調細或調粗，峰值應跟著移動。</p>
+<canvas id="sfCurve" width="620" height="320" aria-label="空間頻率調諧曲線"></canvas>
+</div>
+</section>
+<section class="card">
+<h2>模型說明</h2>
+<div class="eq">g(x,y) = exp(−(x′² + γ²y′²) / 2σ²) · cos(2πx′/λ + ψ)，σ = 0.56λ，γ = 0.5<br>x′ = 跨條紋方向座標，y′ = 沿條紋方向座標；複雜細胞能量 = (偶對稱反應)² + (奇對稱反應)²</div>
+<p style="margin-top:10px">偶對稱（ψ=0，cos）與奇對稱（ψ=π/2，sin）是一對正交相位濾波器，對應簡單細胞的兩種感受野；兩者平方和即複雜細胞的相位不變能量——條紋左右平移時簡單細胞反應會忽大忽小，複雜細胞卻保持穩定。切換上方「顯示」按鈕，再拖動光柵相位滑桿即可對照。群體解碼用雙倍角向量和（方向是 180° 週期量）從整組濾波器能量估計刺激方向。</p>
+</section>
+</main>
+<footer>
+<p>免責聲明：本網站為非營利教育用途，內容為教學模型與示意模擬，非醫療建議，不代表真實視覺系統的完整機制。所有計算皆在本機瀏覽器完成，不蒐集任何資料。</p>
+</footer>
+<script>
+'use strict';
+/* ---------- sizes & filter bank definition ---------- */
+var IMG=64,FFT_N=128;
+var ORIENTATIONS=[0,22.5,45,67.5,90,112.5,135,157.5]; /* degrees, bar direction */
+var LAMBDAS=[16,10,6];                                /* pixels per cycle */
+var SIGMA_RATIO=0.56,GAMMA=0.5;
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;
+  var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;
+  return ((t^t>>>14)>>>0)/4294967296;};}
+/* ---------- radix-2 FFT (in place, complex arrays) ---------- */
+function fft(re,im,inverse){var n=re.length;
+  for(var i=1,j=0;i<n;i++){var bit=n>>1;
+    for(;j&bit;bit>>=1)j^=bit;j^=bit;
+    if(i<j){var tr=re[i];re[i]=re[j];re[j]=tr;var ti=im[i];im[i]=im[j];im[j]=ti;}}
+  for(var len=2;len<=n;len<<=1){var ang=2*Math.PI/len*(inverse?1:-1);
+    var wr=Math.cos(ang),wi=Math.sin(ang);
+    for(var s=0;s<n;s+=len){var cwr=1,cwi=0;
+      for(var k=0;k<len/2;k++){var a=s+k,b=s+k+len/2;
+        var vr=re[b]*cwr-im[b]*cwi,vi=re[b]*cwi+im[b]*cwr;
+        re[b]=re[a]-vr;im[b]=im[a]-vi;re[a]+=vr;im[a]+=vi;
+        var nwr=cwr*wr-cwi*wi;cwi=cwr*wi+cwi*wr;cwr=nwr;}}}
+  if(inverse)for(var q=0;q<n;q++){re[q]/=n;im[q]/=n;}}
+function fft2(re,im,inverse){var n=FFT_N,rowRe,rowIm,x,y;
+  for(y=0;y<n;y++){rowRe=re.subarray(y*n,(y+1)*n);rowIm=im.subarray(y*n,(y+1)*n);
+    /* subarray views share storage: copy-free in-place row FFT needs own arrays
+       only if fft wrote through the view - it does, views are writable. */
+    fft(rowRe,rowIm,inverse);}
+  var colRe=new Float64Array(n),colIm=new Float64Array(n);
+  for(x=0;x<n;x++){for(y=0;y<n;y++){colRe[y]=re[y*n+x];colIm[y]=im[y*n+x];}
+    fft(colRe,colIm,inverse);
+    for(y=0;y<n;y++){re[y*n+x]=colRe[y];im[y*n+x]=colIm[y];}}}
+/* ---------- spatial-domain Gabor kernel & direct convolution ---------- */
+function gaborKernel(thetaDeg,lambda,phase){phase=phase||0;
+  var sigma=SIGMA_RATIO*lambda,R=Math.max(2,Math.ceil(2.6*sigma)),size=2*R+1;
+  var phi=(thetaDeg+90)*Math.PI/180,cp=Math.cos(phi),sp=Math.sin(phi);
+  var data=new Float64Array(size*size),l1=0;
+  for(var dy=-R;dy<=R;dy++)for(var dx=-R;dx<=R;dx++){
+    var xp=dx*cp+dy*sp,yp=-dx*sp+dy*cp;
+    var v=Math.exp(-(xp*xp+GAMMA*GAMMA*yp*yp)/(2*sigma*sigma))*
+          Math.cos(2*Math.PI*xp/lambda+phase);
+    data[(dy+R)*size+(dx+R)]=v;l1+=Math.abs(v);}
+  return {data:data,R:R,size:size,sigma:sigma,theta:thetaDeg,lambda:lambda,phase:phase,l1:l1};}
+function convolve2D(img,W,H,kernel){var R=kernel.R,size=kernel.size,out=new Float64Array(W*H);
+  for(var y=0;y<H;y++)for(var x=0;x<W;x++){var s=0;
+    for(var dy=-R;dy<=R;dy++){var yy=y-dy;if(yy<0||yy>=H)continue;
+      for(var dx=-R;dx<=R;dx++){var xx=x-dx;if(xx<0||xx>=W)continue;
+        s+=kernel.data[(dy+R)*size+(dx+R)]*img[yy*W+xx];}}
+    out[y*W+x]=s;}
+  return out;}
+/* ---------- FFT-domain Gabor bank (convolution theorem) ---------- */
+function stimulusFFT(img){var re=new Float64Array(FFT_N*FFT_N),im=new Float64Array(FFT_N*FFT_N);
+  for(var y=0;y<IMG;y++)for(var x=0;x<IMG;x++)re[y*FFT_N+x]=img[y*IMG+x];
+  fft2(re,im,false);return {re:re,im:im};}
+function gaborTransfer(thetaDeg,lambda){var sigma=SIGMA_RATIO*lambda;
+  var phi=(thetaDeg+90)*Math.PI/180,cp=Math.cos(phi),sp=Math.sin(phi);
+  var H=new Float64Array(FFT_N*FFT_N),f0=1/lambda;
+  for(var j=0;j<FFT_N;j++){var fy=(j<=FFT_N/2?j:j-FFT_N)/FFT_N;
+    for(var i=0;i<FFT_N;i++){var fx=(i<=FFT_N/2?i:i-FFT_N)/FFT_N;
+      var fa=fx*cp+fy*sp,fl=-fx*sp+fy*cp;      /* across / along bar direction */
+      var da=fa-f0;
+      H[j*FFT_N+i]=2*Math.exp(-2*Math.PI*Math.PI*sigma*sigma*(da*da+(fl/GAMMA)*(fl/GAMMA)));}}
+  return H;}
+function bankResponse(img,orientations,lambdas){
+  orientations=orientations||ORIENTATIONS;lambdas=lambdas||LAMBDAS;
+  var F=stimulusFFT(img),out=[];
+  orientations.forEach(function(theta){lambdas.forEach(function(lambda){
+    var H=gaborTransfer(theta,lambda);
+    var re=new Float64Array(FFT_N*FFT_N),im=new Float64Array(FFT_N*FFT_N);
+    for(var i=0;i<re.length;i++){re[i]=F.re[i]*H[i];im[i]=F.im[i]*H[i];}
+    fft2(re,im,true);
+    var energy=new Float64Array(IMG*IMG),even=new Float64Array(IMG*IMG),odd=new Float64Array(IMG*IMG);
+    var sum=0,mx=0,sumEven=0;
+    for(var y=0;y<IMG;y++)for(var x=0;x<IMG;x++){
+      var a=re[y*FFT_N+x],b=im[y*FFT_N+x],e=a*a+b*b,idx=y*IMG+x;
+      energy[idx]=e;even[idx]=a;odd[idx]=b;sum+=e;sumEven+=Math.abs(a);if(e>mx)mx=e;}
+    out.push({theta:theta,lambda:lambda,energy:energy,even:even,odd:odd,
+              meanEnergy:sum/(IMG*IMG),maxEnergy:mx,meanAbsEven:sumEven/(IMG*IMG)});});});
+  return out;}
+function tuningSummary(bank){var best=bank[0];
+  bank.forEach(function(b){if(b.meanEnergy>best.meanEnergy)best=b;});
+  var oriCurve=ORIENTATIONS.map(function(theta){
+    var m=0;bank.forEach(function(b){if(b.theta===theta&&b.meanEnergy>m)m=b.meanEnergy;});
+    return {theta:theta,energy:m};});
+  var sfCurve=LAMBDAS.map(function(lambda){var m=0;
+    bank.forEach(function(b){if(b.lambda===lambda&&b.theta===best.theta)m=b.meanEnergy;});
+    return {lambda:lambda,energy:m};});
+  /* double-angle population vector decode */
+  var vx=0,vy=0;oriCurve.forEach(function(o){var a=2*o.theta*Math.PI/180;
+    vx+=o.energy*Math.cos(a);vy+=o.energy*Math.sin(a);});
+  var decoded=(Math.atan2(vy,vx)/2)*180/Math.PI;decoded=((decoded%180)+180)%180;
+  var ortho=0;oriCurve.forEach(function(o){
+    var d=Math.abs(((o.theta-best.theta)%180+180)%180);if(Math.abs(d-90)<1)ortho=o.energy;});
+  var osi=(best.meanEnergy+ortho)>0?(best.meanEnergy-ortho)/(best.meanEnergy+ortho):0;
+  return {best:best,oriCurve:oriCurve,sfCurve:sfCurve,decodedDeg:decoded,osi:osi,orthoEnergy:ortho};}
+/* ---------- stimuli ---------- */
+function makeStimulus(type,opts){opts=opts||{};
+  var theta=opts.theta!==undefined?opts.theta:45,lambda=opts.lambda||10;
+  var phase=opts.phase||0,contrast=opts.contrast!==undefined?opts.contrast:1;
+  var img=new Float64Array(IMG*IMG),rng=mulberry32(opts.seed||42);
+  var phi=(theta+90)*Math.PI/180,cp=Math.cos(phi),sp=Math.sin(phi);
+  for(var y=0;y<IMG;y++)for(var x=0;x<IMG;x++){
+    var dx=x-IMG/2+0.5,dy=y-IMG/2+0.5,v=0;
+    var xp=dx*cp+dy*sp,yp=-dx*sp+dy*cp;
+    if(type==='grating')v=Math.cos(2*Math.PI*xp/lambda+phase);
+    else if(type==='plaid'){var p2=(theta+60+90)*Math.PI/180;
+      v=0.5*Math.cos(2*Math.PI*xp/lambda+phase)+
+        0.5*Math.cos(2*Math.PI*(dx*Math.cos(p2)+dy*Math.sin(p2))/lambda+phase);}
+    else if(type==='bar')v=(Math.abs(xp)<lambda*0.35&&Math.abs(yp)<IMG*0.38)?1:-0.35;
+    else if(type==='edge')v=xp+phase*3>0?0.9:-0.9;
+    else if(type==='ring'){var r=Math.hypot(dx,dy);v=Math.abs(r-IMG*0.27)<3.2?1:-0.3;}
+    else if(type==='cross')v=(Math.abs(dx)<3.5||Math.abs(dy)<3.5)?1:-0.35;
+    else if(type==='noise')v=rng()*2-1;
+    else v=0;
+    img[y*IMG+x]=Math.max(-1,Math.min(1,v*contrast));}
+  return img;}
+/* ---------- UI ---------- */
+var state={img:makeStimulus('grating',{theta:45,lambda:10}),type:'grating',
+  theta:45,lambda:10,phase:0,contrast:1,brush:5,erase:false,mode:'energy',
+  selTheta:45,selLambda:10,bank:null,summary:null};
+function ctxOf(id){var c=document.getElementById(id);if(!c)return null;
+  try{return c.getContext('2d');}catch(e){return null;}}
+function heat(v){v=Math.max(0,Math.min(1,v));
+  var stops=[[10,14,20],[40,30,110],[140,60,180],[240,140,60],[255,240,200]];
+  var u=v*(stops.length-1),i=Math.min(stops.length-2,Math.floor(u)),f=u-i;
+  return stops[i].map(function(a,k){return Math.round(a+(stops[i+1][k]-a)*f);});}
+function drawField(ctx,data,mode,maxAbs){if(!ctx)return;var c=ctx.canvas,W=c.width,H=c.height;
+  var cw=W/IMG,ch=H/IMG;
+  for(var y=0;y<IMG;y++)for(var x=0;x<IMG;x++){var v=data[y*IMG+x],col;
+    if(mode==='gray'){var g=Math.round(128+120*Math.max(-1,Math.min(1,v)));
+      col='rgb('+g+','+g+','+g+')';}
+    else if(mode==='signed'){var t=maxAbs>0?v/maxAbs:0;
+      col=t>=0?'rgb('+Math.round(20+235*t)+',60,60)':'rgb(60,60,'+Math.round(20-235*t)+')';}
+    else{var rgb=heat(maxAbs>0?v/maxAbs:0);col='rgb('+rgb[0]+','+rgb[1]+','+rgb[2]+')';}
+    ctx.fillStyle=col;ctx.fillRect(x*cw,y*ch,cw+1,ch+1);}}
+var bankCanvases={};
+function buildBank(){var box=document.getElementById('bankBox');if(!box)return;
+  LAMBDAS.forEach(function(lambda){
+    var lab=document.createElement('div');lab.className='rowlabel';
+    lab.textContent='λ = '+lambda+' px（空間頻率 '+(1/lambda).toFixed(3)+' cycles/px）';
+    box.appendChild(lab);
+    var row=document.createElement('div');row.className='bank';box.appendChild(row);
+    ORIENTATIONS.forEach(function(theta){
+      var fig=document.createElement('figure');
+      fig.innerHTML='<canvas width="128" height="128"></canvas><figcaption>'+theta+'°</figcaption>';
+      fig.addEventListener('click',function(){state.selTheta=theta;state.selLambda=lambda;render();});
+      row.appendChild(fig);
+      bankCanvases[theta+'_'+lambda]={fig:fig,canvas:fig.querySelector('canvas')};});});}
+function selectedFilter(){if(!state.bank)return null;
+  for(var i=0;i<state.bank.length;i++)
+    if(state.bank[i].theta===state.selTheta&&state.bank[i].lambda===state.selLambda)return state.bank[i];
+  return state.bank[0];}
+function drawCurve(id,points,xlab,fmtX){var ctx=ctxOf(id);if(!ctx)return;
+  var c=ctx.canvas,W=c.width,H=c.height,x0=52,y0=16,pw=W-72,ph=H-58;
+  ctx.clearRect(0,0,W,H);ctx.strokeStyle='#30363d';ctx.strokeRect(x0,y0,pw,ph);
+  var mx=0;points.forEach(function(p){if(p.y>mx)mx=p.y;});if(mx<=0)mx=1;
+  ctx.fillStyle='#9fb0c3';ctx.font='13px system-ui';ctx.fillText(xlab,W/2-40,H-8);
+  ctx.beginPath();ctx.strokeStyle='#bc8cff';ctx.lineWidth=2.6;
+  points.forEach(function(p,k){var px=x0+pw*(points.length<2?0.5:k/(points.length-1));
+    var py=y0+ph*(1-p.y/mx);k?ctx.lineTo(px,py):ctx.moveTo(px,py);
+    ctx.fillStyle='#9fb0c3';ctx.fillText(fmtX(p),px-14,H-26);});
+  ctx.stroke();
+  points.forEach(function(p,k){var px=x0+pw*(points.length<2?0.5:k/(points.length-1));
+    var py=y0+ph*(1-p.y/mx);ctx.beginPath();ctx.arc(px,py,4.5,0,7);
+    ctx.fillStyle='#bc8cff';ctx.fill();});}
+function render(){drawField(ctxOf('stim'),state.img,'gray',1);
+  if(!state.bank)return;
+  var globalMax=0;state.bank.forEach(function(b){if(b.maxEnergy>globalMax)globalMax=b.maxEnergy;});
+  state.bank.forEach(function(b){var entry=bankCanvases[b.theta+'_'+b.lambda];if(!entry)return;
+    entry.fig.classList.toggle('sel',b.theta===state.selTheta&&b.lambda===state.selLambda);
+    var ctx=null;try{ctx=entry.canvas.getContext('2d');}catch(e){}
+    if(state.mode==='energy')drawField(ctx,b.energy,'heat',globalMax);
+    else{var m=0;for(var i=0;i<b.even.length;i++)m=Math.max(m,Math.abs(b.even[i]));
+      drawField(ctx,b.even,'signed',m||1);}});
+  var sel=selectedFilter();
+  if(sel){if(state.mode==='energy')drawField(ctxOf('selMap'),sel.energy,'heat',sel.maxEnergy||1);
+    else{var mm=0;for(var j=0;j<sel.even.length;j++)mm=Math.max(mm,Math.abs(sel.even[j]));
+      drawField(ctxOf('selMap'),sel.even,'signed',mm||1);}}
+  /* spatial kernel picture */
+  var kern=gaborKernel(state.selTheta,state.selLambda,state.mode==='energy'?0:0);
+  var kctx=ctxOf('kernelMap');
+  if(kctx){var W=kctx.canvas.width,cell=W/kern.size,mk=0;
+    for(var q=0;q<kern.data.length;q++)mk=Math.max(mk,Math.abs(kern.data[q]));
+    for(var y=0;y<kern.size;y++)for(var x=0;x<kern.size;x++){
+      var v=kern.data[y*kern.size+x]/mk;
+      kctx.fillStyle=v>=0?'rgb('+Math.round(30+225*v)+',70,70)':'rgb(70,70,'+Math.round(30-225*v)+')';
+      kctx.fillRect(x*cell,y*cell,cell+1,cell+1);}}
+  var note=document.getElementById('selNote');
+  if(note&&sel)note.textContent='所選濾波器：θ='+sel.theta+'°，λ='+sel.lambda+' px，σ='+
+    (SIGMA_RATIO*sel.lambda).toFixed(1)+' px；平均能量 '+sel.meanEnergy.toFixed(4)+
+    '，峰值能量 '+sel.maxEnergy.toFixed(3)+'。右圖為其偶對稱空間核（紅正、藍負）。';
+  var s=state.summary;
+  if(s){drawCurve('oriCurve',s.oriCurve.map(function(o){return{x:o.theta,y:o.energy};}),
+          '方向 θ（°）→',function(p){return p.x+'°';});
+    drawCurve('sfCurve',s.sfCurve.map(function(o){return{x:o.lambda,y:o.energy};}),
+          '波長 λ（px）→',function(p){return ''+p.x;});
+    function set(id,txt){var e=document.getElementById(id);if(e)e.textContent=txt;}
+    set('stDecode',s.decodedDeg.toFixed(1)+'°');
+    set('stBest',s.best.theta+'° / λ='+s.best.lambda);
+    set('stOSI',s.osi.toFixed(2));}}
+var recomputeTimer=null;
+function recompute(){state.bank=bankResponse(state.img);
+  state.summary=tuningSummary(state.bank);render();}
+function recomputeSoon(){if(recomputeTimer)return;
+  recomputeTimer=setTimeout(function(){recomputeTimer=null;recompute();},60);}
+function regenerate(){if(state.type==='drawn')return;
+  state.img=makeStimulus(state.type,{theta:state.theta,lambda:state.lambda,
+    phase:state.phase,contrast:state.contrast});recomputeSoon();render();}
+var SLIDERS=[
+ {key:'theta',label:'刺激方向 θ (°)',min:0,max:157.5,step:2.5,get:function(){return state.theta;},set:function(v){state.theta=v;regenerate();}},
+ {key:'lambda',label:'刺激波長 λ (px)',min:5,max:22,step:0.5,get:function(){return state.lambda;},set:function(v){state.lambda=v;regenerate();}},
+ {key:'phase',label:'光柵相位 ψ (rad)',min:0,max:6.28,step:0.05,get:function(){return state.phase;},set:function(v){state.phase=v;regenerate();}},
+ {key:'contrast',label:'對比 contrast',min:0.1,max:1,step:0.05,get:function(){return state.contrast;},set:function(v){state.contrast=v;regenerate();}},
+ {key:'brush',label:'畫筆大小',min:1,max:12,step:1,get:function(){return state.brush;},set:function(v){state.brush=v;}}];
+function buildSliders(){var box=document.getElementById('sliders');if(!box)return;
+  SLIDERS.forEach(function(s){var row=document.createElement('div');row.className='ctl';
+    row.innerHTML='<label for="sl-'+s.key+'">'+s.label+'</label>'+
+      '<input type="range" id="sl-'+s.key+'" min="'+s.min+'" max="'+s.max+'" step="'+s.step+'" value="'+s.get()+'">'+
+      '<output id="out-'+s.key+'">'+s.get()+'</output>';
+    box.appendChild(row);
+    row.querySelector('input').addEventListener('input',function(ev){
+      var v=parseFloat(ev.target.value);s.set(v);
+      document.getElementById('out-'+s.key).textContent=v;});});}
+function init(){buildBank();buildSliders();
+  var btns=document.querySelectorAll('#stimBtns button');
+  for(var i=0;i<btns.length;i++)(function(b){b.addEventListener('click',function(){
+    for(var k=0;k<btns.length;k++)btns[k].classList.remove('on');b.classList.add('on');
+    state.type=b.getAttribute('data-stim');regenerate();});})(btns[i]);
+  function on(id,fn){var e=document.getElementById(id);if(e)e.addEventListener('click',fn);}
+  on('btnErase',function(){state.erase=!state.erase;
+    document.getElementById('btnErase').textContent='🧽 橡皮擦：'+(state.erase?'開':'關');});
+  on('btnInvert',function(){for(var i=0;i<state.img.length;i++)state.img[i]*=-1;recompute();});
+  on('btnMode',function(){state.mode=state.mode==='energy'?'even':'energy';
+    document.getElementById('btnMode').textContent=state.mode==='energy'?
+      '顯示：複雜細胞能量 |R|²':'顯示：簡單細胞偶對稱反應';render();});
+  var sc=document.getElementById('stim'),drawing=false;
+  function paint(ev){var r=sc.getBoundingClientRect();if(!r.width)return;
+    var cx=(ev.clientX-r.left)/r.width*IMG,cy=(ev.clientY-r.top)/r.height*IMG;
+    var rad=state.brush,val=state.erase?0:1;
+    for(var y=Math.max(0,Math.floor(cy-rad));y<Math.min(IMG,cy+rad);y++)
+      for(var x=Math.max(0,Math.floor(cx-rad));x<Math.min(IMG,cx+rad);x++)
+        if(Math.hypot(x-cx,y-cy)<=rad)state.img[y*IMG+x]=val;
+    state.type='drawn';
+    var bs=document.querySelectorAll('#stimBtns button');
+    for(var k=0;k<bs.length;k++)bs[k].classList.remove('on');
+    drawField(ctxOf('stim'),state.img,'gray',1);recomputeSoon();}
+  if(sc){sc.addEventListener('pointerdown',function(ev){drawing=true;paint(ev);});
+    sc.addEventListener('pointermove',function(ev){if(drawing)paint(ev);});
+    sc.addEventListener('pointerup',function(){drawing=false;recompute();});
+    sc.addEventListener('pointerleave',function(){drawing=false;});}
+  recompute();}
+window.__app={IMG:IMG,FFT_N:FFT_N,ORIENTATIONS:ORIENTATIONS,LAMBDAS:LAMBDAS,
+  SIGMA_RATIO:SIGMA_RATIO,GAMMA:GAMMA,fft:fft,fft2:fft2,gaborKernel:gaborKernel,
+  convolve2D:convolve2D,gaborTransfer:gaborTransfer,bankResponse:bankResponse,
+  tuningSummary:tuningSummary,makeStimulus:makeStimulus,state:state,recompute:recompute};
+if(document.readyState==='loading'&&!document.body)document.addEventListener('DOMContentLoaded',init);else init();
+</script>
+</body>
+</html>
